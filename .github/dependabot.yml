@@ -46,6 +46,17 @@ updates:
       - dependency-name: 'typescript'
         update-types:
           - 'version-update:semver-major'
+      # firebase and @angular/fire majors move together in one change (AD-9 in
+      # developer-docs/decisions.md): @angular/fire 21 depends on firebase ^12.18,
+      # and mixing majors fails packages/angular with duplicate RecaptchaVerifier
+      # types. @angular/fire is a peer of the published ui-angular, so the major
+      # goes in the next breaking release.
+      - dependency-name: 'firebase'
+        update-types:
+          - 'version-update:semver-major'
+      - dependency-name: '@angular/fire'
+        update-types:
+          - 'version-update:semver-major'
 
   - package-ecosystem: 'github-actions'
     directory: '/'
