@@ -46,11 +46,19 @@ updates:
       - dependency-name: 'typescript'
         update-types:
           - 'version-update:semver-major'
-      # firebase and @angular/fire majors move together in one change (AD-9 in
-      # developer-docs/decisions.md): @angular/fire 21 depends on firebase ^12.18,
-      # and mixing majors fails packages/angular with duplicate RecaptchaVerifier
-      # types. @angular/fire is a peer of the published ui-angular, so the major
-      # goes in the next breaking release.
+      # This only blocks majors of the firebase the workspace builds against (the
+      # default catalog and the angular pins). The consumer peer range in
+      # catalogs.peerDependencies (^11 || ^12 || ^13) is separate and unchanged.
+      # The catalog firebase must match the major @angular/fire depends on (AD-9 in
+      # developer-docs/decisions.md): @angular/fire 20 depends on firebase ^11.8,
+      # and ui-angular compiles ui-core from source, so a newer catalog firebase
+      # fails packages/angular with duplicate RecaptchaVerifier types.
+      # @angular/fire 21 is not an option either: it peers @angular/core ^21.2 and
+      # typescript <6.0, and depends on firebase ^12.18.
+      # Remove this ignore when an AngularFire release supports Angular 22 and the
+      # target firebase major (AD-9 Unlock), then bump @angular/fire, the angular
+      # pins and the catalog together. @angular/fire is a peer of the published
+      # ui-angular, so that bump goes in a breaking release.
       - dependency-name: 'firebase'
         update-types:
           - 'version-update:semver-major'
