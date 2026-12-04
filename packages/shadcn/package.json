@@ -55,9 +55,9 @@
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
     "input-otp": "^1.5.0",
-    "lucide-react": "^1.63.0",
-    "react-hook-form": "^7.91.0",
-    "tailwind-merge": "^3.7.0",
+    "lucide-react": "^1.81.0",
+    "react-hook-form": "^7.92.0",
+    "tailwind-merge": "^3.7.1",
     "zod": "catalog:"
   }
 }
