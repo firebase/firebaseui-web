@@ -38,7 +38,7 @@ catalog:
   jsdom: ^29.1.1
   nanostores: ^1.5.3
   next: 16.4.6
-  postcss: ^8.5.33
+  postcss: ^8.5.34
 
   prettier: ^3.10.1
   react: 19.3.1
