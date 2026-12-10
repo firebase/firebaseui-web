@@ -43,6 +43,12 @@ updates:
     # and tsup/eslint can consume the TypeScript 7 API (expected with 7.1+). Until then
     # Dependabot opens a 6 -> 7 bump that cannot land.
     ignore:
+      # @nanostores/react 2.x drops Node 20 from engines (`^22 || ^24 || >=26`) and is a runtime
+      # dependency of the published ui-react package. That is a consumer-facing Node floor raise:
+      # include the major bump in the next breaking change.
+      - dependency-name: '@nanostores/react'
+        update-types:
+          - 'version-update:semver-major'
       - dependency-name: 'typescript'
         update-types:
           - 'version-update:semver-major'
