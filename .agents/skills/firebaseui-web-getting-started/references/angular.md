@@ -14,7 +14,7 @@ Every selector, input and output below was checked against the package's type de
 npm install firebase @angular/fire @firebase-oss/ui-core @firebase-oss/ui-angular @firebase-oss/ui-styles
 ```
 
-`@angular/fire@22` needs Angular 22. Do not upgrade Angular to satisfy a peer warning.
+`@angular/fire@22` needs Angular 22. Do not upgrade Angular to satisfy a peer warning. On Angular 20, install `@angular/fire@20` with `@firebase-oss/ui-angular@7`, `@firebase-oss/ui-core@7` and `@firebase-oss/ui-styles@7` instead. Angular 21 has no matching release.
 
 Add the stylesheet to `styles` in the `build` options of `angular.json`, using the bare package path. A `node_modules/...` path fails to resolve.
 

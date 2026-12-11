@@ -28,10 +28,11 @@ updates:
       playwright:
         patterns:
           - '@playwright/*'
+      # @angular/fire majors track Angular majors, so it stays in the angular group
+      # above (via '@angular/*'; Dependabot uses the first matching group).
       firebase-js:
         patterns:
           - 'firebase'
-          - '@angular/fire'
           - 'rxfire'
       npm-minor-patch:
         update-types:
@@ -44,6 +45,11 @@ updates:
     # Dependabot opens a 6 -> 7 bump that cannot land.
     ignore:
       - dependency-name: 'typescript'
+        update-types:
+          - 'version-update:semver-major'
+      # firebase 13 fails the ui-react unit tests (AD-9 in developer-docs/decisions.md,
+      # "Why not catalog 13"). Remove this ignore once those tests pass on 13.
+      - dependency-name: 'firebase'
         update-types:
           - 'version-update:semver-major'
 
