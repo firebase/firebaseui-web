@@ -64,7 +64,7 @@ MVP validates **dev-server runtime only**. Validating built/deployed artifacts �
 
 The monorepo **resolves** `firebase` **12.x** in the pnpm catalog (`^12.18.0`), including `packages/angular` and `examples/angular` (no separate pin). `@angular/fire@22` peers `firebase ^12.18.0 || ^13.0.0` instead of bundling its own copy, so `ui-angular` and `@angular/fire` share one SDK and the duplicate `RecaptchaVerifier` / `TotpSecret` type conflict from AngularFire 20 ([angular/angularfire#3666](https://github.com/angular/angularfire/issues/3666)) no longer applies.
 
-**Consumer policy:** package **peer** catalog is **`firebase: ^11 || ^12 || ^13`** for `ui-core` and `ui-react`. `ui-angular` follows `@angular/fire@22` (`^12.18.0 || ^13.0.0`). Published dist is built and tested against **12.x** only; 11 and 13 are not covered in CI.
+**Consumer policy:** package **peer** catalog is **`firebase: ^11 || ^12 || ^13`** for `ui-core` and `ui-react`. `ui-angular` peers **`@angular/fire: ^20 || ^21 || ^22`** and no `firebase` range of its own. AngularFire 22 peers `firebase ^12.18.0 || ^13.0.0`, so the app's copy is shared. AngularFire 20 and 21 ship their own `firebase` dependency (`^11.8.0` and `^12.18.0`), so apps on them must install the same `firebase` major or end up with two SDKs. Published dist is built and tested against **12.x** only; 11 and 13 are not covered in CI.
 
 **Why not catalog 13:** with `firebase@13.4.0`, `ui-angular` builds, but 23 `ui-react` unit tests fail (real SDK calls throw `auth/operation-not-supported-in-this-environment`). Firebase 13 also requires Node `>=24.12`. Revisit once the `ui-react` tests are fixed for 13; until then [.github/dependabot.yml](../.github/dependabot.yml) ignores `firebase` majors. Do **not** use a workspace-wide `pnpm.overrides` forcing a newer firebase.
 
@@ -92,7 +92,7 @@ Authors (human or agent) **must not commit or push** changes that touch dependen
 
 **Decision:** When adopting a new Angular major, bump **the full Angular catalog atomically** — all `@angular/*`, `@angular-devkit/*`, `ng-packagr`, `angular-eslint`, and `jest-preset-angular` — in one verified change. Angular 22 requires **TypeScript 6** (`>=6.0.0 <6.1.0` per `@angular/compiler-cli`).
 
-**@angular/fire 22:** `@angular/fire@^22.0.0` peers Angular `^22`, TypeScript `>=6.0 <6.1` and `firebase ^12.18.0 || ^13.0.0`, matching this catalog. The former Angular 22 `peerDependencyRules.allowedVersions` overrides are removed. `ui-angular` therefore requires `@angular/fire@^22`, which is breaking for consumers on AngularFire 20. See [AD-9](#ad-9-firebase-js-sdk-version-policy-catalog-12-consumers-111213).
+**@angular/fire 22:** `@angular/fire@^22.0.0` peers Angular `^22`, TypeScript `>=6.0 <6.1` and `firebase ^12.18.0 || ^13.0.0`, matching this catalog. The former Angular 22 `peerDependencyRules.allowedVersions` overrides are removed. The `ui-angular` peer range keeps AngularFire 20 and 21 (only 22 is built and tested in CI). See [AD-9](#ad-9-firebase-js-sdk-version-policy-catalog-12-consumers-111213).
 
 **TypeScript 6 / `baseUrl`:**
 
