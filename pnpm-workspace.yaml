@@ -57,7 +57,7 @@ catalog:
 
 catalogs:
   peerDependencies:
-    "@angular/fire": ^22
+    "@angular/fire": ^20 || ^21 || ^22
     firebase: ^11 || ^12 || ^13
     react: ^19
     react-dom: ^19
