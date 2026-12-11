@@ -64,9 +64,9 @@ MVP validates **dev-server runtime only**. Validating built/deployed artifacts â
 
 The monorepo **resolves** `firebase` **12.x** in the pnpm catalog (`^12.18.0`), including `packages/angular` and `examples/angular` (no separate pin). `@angular/fire@22` peers `firebase ^12.18.0 || ^13.0.0` instead of bundling its own copy, so `ui-angular` and `@angular/fire` share one SDK and the duplicate `RecaptchaVerifier` / `TotpSecret` type conflict from AngularFire 20 ([angular/angularfire#3666](https://github.com/angular/angularfire/issues/3666)) no longer applies.
 
-**Consumer policy:** package **peer** catalog is **`firebase: ^11 || ^12 || ^13`** for `ui-core` and `ui-react`. `ui-angular` follows `@angular/fire@22` (`^12.18.0 || ^13.0.0`).
+**Consumer policy:** package **peer** catalog is **`firebase: ^11 || ^12 || ^13`** for `ui-core` and `ui-react`. `ui-angular` follows `@angular/fire@22` (`^12.18.0 || ^13.0.0`). Published dist is built and tested against **12.x** only; 11 and 13 are not covered in CI.
 
-**Why not catalog 13:** with `firebase@13.4.0`, `ui-angular` builds, but 23 `ui-react` unit tests fail (real SDK calls throw `auth/operation-not-supported-in-this-environment`). Firebase 13 also requires Node `>=24.12`. Revisit once the `ui-react` tests are fixed for 13. Do **not** use a workspace-wide `pnpm.overrides` forcing a newer firebase.
+**Why not catalog 13:** with `firebase@13.4.0`, `ui-angular` builds, but 23 `ui-react` unit tests fail (real SDK calls throw `auth/operation-not-supported-in-this-environment`). Firebase 13 also requires Node `>=24.12`. Revisit once the `ui-react` tests are fixed for 13; until then [.github/dependabot.yml](../.github/dependabot.yml) ignores `firebase` majors. Do **not** use a workspace-wide `pnpm.overrides` forcing a newer firebase.
 
 **Upstream to track:** [Firebase JS SDK releases](https://github.com/firebase/firebase-js-sdk/releases), [Firebase JS release notes](https://firebase.google.com/support/release-notes/js), [AngularFire releases](https://github.com/angular/angularfire/releases).
 
