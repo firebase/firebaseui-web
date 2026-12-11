@@ -7,7 +7,7 @@ This package contains the Angular components for FirebaseUI.
 Install the package from NPM:
 
 ```bash
-npm install @angular/fire @firebase-oss/ui-angular @firebase-oss/ui-core @firebase-oss/ui-styles
+npm install firebase @angular/fire @firebase-oss/ui-angular @firebase-oss/ui-core @firebase-oss/ui-styles
 ```
 
 ## Development
