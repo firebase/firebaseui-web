@@ -1,7 +1,7 @@
 # FirebaseUI for Web — Auth
 
 > [!NOTE]
-> FirebaseUI v6 (`firebaseui` on npm) is no longer maintained. It has been replaced by FirebaseUI v7, published under the `@firebase-oss` scope:
+> FirebaseUI v6 (`firebaseui` on npm) is in maintenance mode. For new projects, use FirebaseUI v7, published under the `@firebase-oss` scope:
 >
 > | Framework | Install |
 > | --- | --- |
