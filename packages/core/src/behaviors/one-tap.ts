@@ -19,14 +19,36 @@ import type { IdConfiguration } from "google-one-tap";
 import type { FirebaseUI } from "~/config";
 import { signInWithCredential } from "~/auth";
 
+// These are declared locally (rather than derived from `IdConfiguration` in `@types/google-one-tap`)
+// so the published `.d.ts` does not import a package that consumers don't have installed.
 export type OneTapSignInOptions = {
-  clientId: IdConfiguration["client_id"];
-  autoSelect?: IdConfiguration["auto_select"];
-  cancelOnTapOutside?: IdConfiguration["cancel_on_tap_outside"];
-  context?: IdConfiguration["context"];
-  uxMode?: IdConfiguration["ux_mode"];
-  logLevel?: IdConfiguration["log_level"];
+  clientId: string;
+  autoSelect?: boolean;
+  cancelOnTapOutside?: boolean;
+  context?: "signin" | "signup" | "use";
+  uxMode?: "popup" | "redirect";
+  logLevel?: "debug" | "info" | "warn";
 };
+
+// Compile-time drift check: fails the build if `@types/google-one-tap` adds, removes or changes a
+// value so that it no longer matches the local type above, in either direction. Not exported, so it
+// is dropped from the published `.d.ts`.
+type IsEqual<A, B> = (<T>() => T extends A ? 1 : 2) extends <T>() => T extends B ? 1 : 2 ? true : false;
+type Assert<T extends true> = T;
+// eslint-disable-next-line @typescript-eslint/no-unused-vars
+type _OneTapSignInOptionsMatchGoogleTypes = Assert<
+  IsEqual<
+    OneTapSignInOptions,
+    {
+      clientId: IdConfiguration["client_id"];
+      autoSelect?: IdConfiguration["auto_select"];
+      cancelOnTapOutside?: IdConfiguration["cancel_on_tap_outside"];
+      context?: IdConfiguration["context"];
+      uxMode?: IdConfiguration["ux_mode"];
+      logLevel?: IdConfiguration["log_level"];
+    }
+  >
+>;
 
 export const oneTapSignInHandler = async (ui: FirebaseUI, options: OneTapSignInOptions) => {
   // Only show one-tap if user is not signed in OR if they are anonymous.
