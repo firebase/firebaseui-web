@@ -68,7 +68,7 @@ This guide walks through installation, initialization, sign-in methods, and comm
    For Angular apps, install:
 
    ```bash
-   npm install @angular/fire @firebase-oss/ui-angular @firebase-oss/ui-core @firebase-oss/ui-styles
+   npm install firebase @angular/fire @firebase-oss/ui-angular @firebase-oss/ui-core @firebase-oss/ui-styles
    ```
 
 ## Initialize FirebaseUI

@@ -13,7 +13,7 @@ catalog:
   "@angular/compiler": ^22.3.2
   "@angular/compiler-cli": ^22.3.2
   "@angular/core": ^22.3.2
-  "@angular/fire": ^20.1.1
+  "@angular/fire": ^22.0.0
   "@angular/forms": ^22.3.2
   "@angular/platform-browser": ^22.3.2
   "@angular/platform-browser-dynamic": ^22.3.2
@@ -34,7 +34,7 @@ catalog:
   "@playwright/test": 1.65.2
   "@vitejs/plugin-react": ^6.3.1
   eslint: ^9.39.4
-  firebase: ^11.10.0
+  firebase: ^12.18.0
   jsdom: ^29.1.1
   nanostores: ^1.5.3
   next: 16.5.0
@@ -57,7 +57,7 @@ catalog:
 
 catalogs:
   peerDependencies:
-    "@angular/fire": ^20
+    "@angular/fire": ^20 || ^21 || ^22
     firebase: ^11 || ^12 || ^13
     react: ^19
     react-dom: ^19
@@ -90,13 +90,6 @@ gitChecks: false
 peerDependencyRules:
   ignoreMissing:
     - firebase-tools
-  allowedVersions:
-    "@angular/core": "22"
-    "@angular/common": "22"
-    "@angular/platform-browser": "22"
-    "@angular/platform-browser-dynamic": "22"
-    "@angular/forms": "22"
-    "@angular/router": "22"
 
 overrides:
   firebase-tools: "-"

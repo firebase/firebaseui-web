@@ -1,6 +1,6 @@
 # FirebaseUI Web: Angular Reference (`@firebase-oss/ui-angular`)
 
-Standalone components for Angular 20+ (written against `@firebase-oss/ui-angular@7.1.0`, `@angular/fire@20`). Read this file first. Email link, anonymous upgrade, MFA, the Auth emulator and headless forms are in [`angular-recipes.md`](angular-recipes.md). Core actions are in [`core.md`](core.md).
+Standalone components for Angular 20, 21 and 22 (`@angular/fire` 20, 21 or 22; written against `@angular/fire@22`). Read this file first. Email link, anonymous upgrade, MFA, the Auth emulator and headless forms are in [`angular-recipes.md`](angular-recipes.md). Core actions are in [`core.md`](core.md).
 
 Every selector, input and output below was checked against the package's type declarations, so do not search `node_modules` for them.
 
@@ -14,7 +14,7 @@ Every selector, input and output below was checked against the package's type de
 npm install firebase @angular/fire @firebase-oss/ui-core @firebase-oss/ui-angular @firebase-oss/ui-styles
 ```
 
-`@angular/fire@20` needs Angular 20. Do not upgrade Angular to satisfy a peer warning.
+Match `@angular/fire` to the app's Angular major (`@angular/fire@20` for Angular 20, and so on). Do not upgrade Angular to satisfy a peer warning. AngularFire 20 bundles `firebase` 11 and AngularFire 21 bundles `firebase` 12, so install that `firebase` major alongside it (`npm install firebase@11` on Angular 20).
 
 Add the stylesheet to `styles` in the `build` options of `angular.json`, using the bare package path. A `node_modules/...` path fails to resolve.
 
