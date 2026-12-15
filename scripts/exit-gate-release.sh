@@ -3,10 +3,10 @@ set -euo pipefail
 
 # OSS Exit Gate release helper for firebase/firebaseui-web (Cloud Build).
 # Subcommands:
-#   pack            Bump versions, pack all @firebase-oss/ui-* tarballs BEFORE auth, and inspect archives.
+#   pack            Bump versions, pack all @firebase-oss/ui-* tarballs BEFORE auth, scan archives, and write manifest.json.
 #   cleanup-ar      Delete only matching existing package versions in OSS Exit Gate Artifact Registry.
 #   publish-ar      Obtain keyless Cloud Build SA OAuth token and publish tarballs to Artifact Registry.
-#   upload-manifest Build explicit publish_all=false manifest.json and upload to OSS Exit Gate GCS bucket.
+#   upload-manifest Upload pre-generated publish_all=false manifest.json to OSS Exit Gate GCS bucket.
 
 AR_PROJECT="oss-exit-gate-prod"
 AR_LOCATION="us"
@@ -81,7 +81,7 @@ cmd_pack() {
     local pkg_dir="${pkg_dirs[${idx}]}"
     local pkg_name="${pkg_names[${idx}]}"
     local pkg_ver="${pkg_vers[${idx}]}"
-    local unscoped_name tarball tar_entries
+    local unscoped_name tarball tar_entries encoded_pkg
 
     echo "Packing ${pkg_name}@${pkg_ver} (tag=${NPM_TAG})..."
     (
@@ -101,10 +101,45 @@ cmd_pack() {
       echo "ERROR: Forbidden file detected in tarball ${tarball}" >&2
       exit 1
     fi
-    printf '%s\t%s\t%s\n' "${pkg_name}" "${pkg_ver}" "${tarball}" >> "${PACK_DIR}/packages.tsv"
+    encoded_pkg="$(node -e 'process.stdout.write(encodeURIComponent(process.argv[1]))' "${pkg_name}")"
+    printf '%s\t%s\t%s\t%s\n' "${pkg_name}" "${pkg_ver}" "${tarball}" "${encoded_pkg}" >> "${PACK_DIR}/packages.tsv"
   done
 
   test -s "${PACK_DIR}/packages.tsv"
+
+  # Generate manifest.json in Node AFTER all tarballs are packed and scanned.
+  node -e '
+    const fs = require("fs");
+    const [tsvPath, tagPath, outPath] = process.argv.slice(1);
+    const npmTag = fs.readFileSync(tagPath, "utf8").trim();
+    const group1Names = new Set([
+      "@firebase-oss/ui-core",
+      "@firebase-oss/ui-styles",
+      "@firebase-oss/ui-translations",
+    ]);
+    const g1 = [];
+    const g2 = [];
+    for (const line of fs.readFileSync(tsvPath, "utf8").trim().split("\n")) {
+      if (!line) continue;
+      const [pkg, ver] = line.split("\t");
+      const unscoped = pkg.includes("/") ? pkg.split("/", 2)[1] : pkg;
+      const entry = { name: unscoped, version: ver };
+      (group1Names.has(pkg) ? g1 : g2).push(entry);
+    }
+    const manifest = {
+      publish_all: false,
+      publishing_groups: [g1, g2]
+        .filter((pkgs) => pkgs.length > 0)
+        .map((pkgs) => ({ namespace: "@firebase-oss", packages: pkgs })),
+      registry_config: {
+        npm: {
+          tags: [npmTag],
+        },
+      },
+    };
+    fs.writeFileSync(outPath, JSON.stringify(manifest, null, 2) + "\n", { mode: 0o600 });
+  ' "${PACK_DIR}/packages.tsv" "${PACK_DIR}/npm-tag.txt" "${PACK_DIR}/manifest.json"
+
   echo "Packed packages:"
   cat "${PACK_DIR}/packages.tsv"
 }
@@ -117,19 +152,17 @@ cmd_cleanup_ar() {
     --repository="${AR_REPO}" \
     --format='value(name)')"
 
-  while IFS=$'\t' read -r pkg ver _tarball; do
-    local matched_pkg
-    matched_pkg="$(python3 - "${pkg}" "${existing_pkgs}" <<'PY'
-import sys, urllib.parse
-pkg = sys.argv[1]
-encoded = urllib.parse.quote(pkg, safe="")
-for line in sys.argv[2].splitlines():
-    name = line.strip()
-    if name.endswith("/packages/" + pkg) or name.endswith("/packages/" + encoded) or name in (pkg, encoded):
-        print(name.rsplit("/packages/", 1)[-1])
+  while IFS=$'\t' read -r pkg ver _tarball encoded_pkg; do
+    local matched_pkg="" line
+    while IFS= read -r line; do
+      [ -n "${line}" ] || continue
+      if [ "${line}" = "${pkg}" ] || [ "${line}" = "${encoded_pkg}" ] \
+          || [[ "${line}" == */packages/"${pkg}" ]] \
+          || [[ "${line}" == */packages/"${encoded_pkg}" ]]; then
+        matched_pkg="${line##*/packages/}"
         break
-PY
-)"
+      fi
+    done <<< "${existing_pkgs}"
     if [ -n "${matched_pkg}" ] && gcloud artifacts versions describe "${ver}" \
         --project="${AR_PROJECT}" \
         --location="${AR_LOCATION}" \
@@ -173,7 +206,7 @@ NPMRC
   )
 
   npm_tag="$(cat "${PACK_DIR}/npm-tag.txt")"
-  while IFS=$'\t' read -r pkg ver tarball; do
+  while IFS=$'\t' read -r pkg ver tarball _encoded_pkg; do
     echo "Publishing ${pkg}@${ver} (tag=${npm_tag}) to OSS Exit Gate AR..."
     NPM_CONFIG_USERCONFIG="${npmrc_path}" npm publish "${tarball}" \
       --registry="${REGISTRY}" \
@@ -184,45 +217,14 @@ NPMRC
 
 cmd_upload_manifest() {
   local manifest_path manifest_name
-  manifest_path="$(mktemp /tmp/exit-gate-manifest.XXXXXX.json)"
-  trap 'rm -f "${manifest_path}"; rm -rf "${PACK_DIR}"' EXIT
+  manifest_path="${PACK_DIR}/manifest.json"
+  if [ ! -f "${manifest_path}" ]; then
+    echo "ERROR: Expected manifest ${manifest_path} not found. Run 'pack' first." >&2
+    exit 1
+  fi
+  trap 'rm -rf "${PACK_DIR}"' EXIT
 
-  python3 - "${PACK_DIR}/packages.tsv" "${PACK_DIR}/npm-tag.txt" "${manifest_path}" <<'PY'
-import json, sys
-
-tsv_path, tag_path, out_path = sys.argv[1:4]
-npm_tag = open(tag_path).read().strip()
-group1_names = {
-    "@firebase-oss/ui-core",
-    "@firebase-oss/ui-styles",
-    "@firebase-oss/ui-translations",
-}
-g1, g2 = [], []
-for line in open(tsv_path):
-    pkg, ver, _ = line.rstrip("\n").split("\t")
-    unscoped = pkg.split("/", 1)[1] if "/" in pkg else pkg
-    entry = {"name": unscoped, "version": ver}
-    (g1 if pkg in group1_names else g2).append(entry)
-
-manifest = {
-    "publish_all": False,
-    "publishing_groups": [
-        {"namespace": "@firebase-oss", "packages": pkgs}
-        for pkgs in (g1, g2)
-        if pkgs
-    ],
-    "registry_config": {
-        "npm": {
-            "tags": [npm_tag],
-        }
-    },
-}
-with open(out_path, "w") as f:
-    json.dump(manifest, f, indent=2)
-    f.write("\n")
-PY
-
-  manifest_name="manifest-${BUILD_ID:-manual}-${SHORT_SHA:-unknown}.json"
+  manifest_name="manifest-${BUILD_ID:-manual-$(date -u +%Y%m%dT%H%M%SZ)}-${SHORT_SHA:-unknown}.json"
   gcloud storage cp --if-generation-match=0 "${manifest_path}" "${MANIFEST_BUCKET}/${manifest_name}"
   echo "Uploaded OSS Exit Gate release manifest to ${MANIFEST_BUCKET}/${manifest_name}."
 }
