@@ -46,6 +46,12 @@ updates:
       - dependency-name: 'typescript'
         update-types:
           - 'version-update:semver-major'
+      # @nanostores/react 2.x drops Node 20 from engines (`^22 || ^24 || >=26`) and is a runtime
+      # dependency of the published ui-react package. That is a consumer-facing Node floor raise:
+      # include the major bump in the next breaking change.
+      - dependency-name: '@nanostores/react'
+        update-types:
+          - 'version-update:semver-major'
       # This only blocks majors of the firebase the workspace builds against (the
       # default catalog and the angular pins). The consumer peer range in
       # catalogs.peerDependencies (^11 || ^12 || ^13) is separate and unchanged.

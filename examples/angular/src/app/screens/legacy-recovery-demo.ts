@@ -76,8 +76,7 @@ import { ActivatedRoute, Router } from "@angular/router";
         <p class="font-medium">Custom recovery UI</p>
         <p>
           Previous sign-in methods for
-          <span data-testid="custom-legacy-recovery-email">{{ recovery()!.email }}</span
-          >:
+          <span data-testid="custom-legacy-recovery-email">{{ recovery()!.email }}</span>:
           <span data-testid="custom-legacy-recovery-methods">{{ recovery()!.signInMethods.join(", ") }}</span>
         </p>
         <button type="button" (click)="clearRecovery()" class="underline">Custom dismiss</button>
