@@ -4,8 +4,8 @@ set -euo pipefail
 # OSS Exit Gate release helper for firebaseui (v6 branch, Cloud Build only).
 # Subcommands (each intended to run in its own Cloud Build step):
 #   cleanup-ar      Delete only matching colliding version in firebaseui-web--npm Artifact Registry.
-#   publish-ar      Obtain keyless OAuth token and publish staged tarball to Artifact Registry.
-#   upload-manifest Build explicit publish_all=false manifest.json and upload to OSS Exit Gate GCS bucket.
+#   publish-ar      Obtain keyless OAuth token, publish staged tarball to Artifact Registry, and write manifest.json.
+#   upload-manifest Upload pre-generated publish_all=false manifest.json to OSS Exit Gate GCS bucket.
 
 AR_PROJECT="oss-exit-gate-prod"
 AR_LOCATION="us"
@@ -79,6 +79,25 @@ NPMRC
     --tag="latest" \
     --access=public
 
+  node -e '
+    const fs = require("fs");
+    const [pkg, ver, outPath] = process.argv.slice(1);
+    const manifest = {
+      publish_all: false,
+      publishing_groups: [
+        {
+          packages: [{ name: pkg, version: ver }],
+        },
+      ],
+      registry_config: {
+        npm: {
+          tags: ["latest"],
+        },
+      },
+    };
+    fs.writeFileSync(outPath, JSON.stringify(manifest, null, 2) + "\n", { mode: 0o600 });
+  ' "${PKG_NAME}" "${PKG_VER}" "${STAGE_DIR}/manifest.json"
+
   rm -f "${npmrc_path}"
   trap - EXIT
 }
@@ -86,32 +105,12 @@ NPMRC
 cmd_upload_manifest() {
   require_staged
   local manifest_path manifest_name
-  manifest_path="$(mktemp /tmp/exit-gate-v6-manifest.XXXXXX.json)"
-  trap 'rm -f "${manifest_path}"' EXIT
-
-  python3 - "${PKG_NAME}" "${PKG_VER}" "${manifest_path}" <<'PY'
-import json, sys
-
-pkg, ver, out_path = sys.argv[1:4]
-manifest = {
-    "publish_all": False,
-    "publishing_groups": [
-        {
-            "packages": [
-                {"name": pkg, "version": ver}
-            ]
-        }
-    ],
-    "registry_config": {
-        "npm": {
-            "tags": ["latest"],
-        }
-    },
-}
-with open(out_path, "w") as f:
-    json.dump(manifest, f, indent=2)
-    f.write("\n")
-PY
+  manifest_path="${STAGE_DIR}/manifest.json"
+  if [ ! -f "${manifest_path}" ]; then
+    echo "ERROR: Expected manifest ${manifest_path} not found. Run publish-ar first." >&2
+    exit 1
+  fi
+  trap 'rm -f "${manifest_path}" "${TARBALL}"' EXIT
 
   manifest_name="manifest-v6-${PKG_VER}-${BUILD_ID:-manual-$(date -u +%Y%m%dT%H%M%SZ)}.json"
   gcloud storage cp --if-generation-match=0 "${manifest_path}" "${MANIFEST_BUCKET}/${manifest_name}"
