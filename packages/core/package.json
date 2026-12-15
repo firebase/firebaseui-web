@@ -3,7 +3,7 @@
   "version": "7.2.0",
   "repository": "firebase/firebaseui-web",
   "publishConfig": {
-    "registry": "https://wombat-dressing-room.appspot.com"
+    "access": "public"
   },
   "description": "Core authentication service for Firebase UI",
   "type": "module",
