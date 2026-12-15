@@ -39,6 +39,7 @@ cmd_pack() {
   # Pass 1: discover publishable @firebase-oss/ui-* packages, verify no Wombat registry remains,
   # and bump all versions BEFORE packing so pnpm resolves workspace:* refs consistently.
   for pkg_json in packages/*/package.json; do
+    [ -f "${pkg_json}" ] || continue
     local pkg_dir is_private pkg_name pub_registry base_ver pkg_ver
     pkg_dir="$(dirname "${pkg_json}")"
     is_private="$(node -e 'console.log(Boolean(require("./" + process.argv[1]).private))' "${pkg_json}")"
@@ -80,7 +81,7 @@ cmd_pack() {
     local pkg_dir="${pkg_dirs[${idx}]}"
     local pkg_name="${pkg_names[${idx}]}"
     local pkg_ver="${pkg_vers[${idx}]}"
-    local tarball tar_entries
+    local unscoped_name tarball tar_entries
 
     echo "Packing ${pkg_name}@${pkg_ver} (tag=${NPM_TAG})..."
     (
@@ -88,7 +89,13 @@ cmd_pack() {
       pnpm pack --pack-destination "${PACK_DIR}"
     )
 
-    tarball="$(find "${PACK_DIR}" -maxdepth 1 -type f -name '*.tgz' -printf '%T@ %p\n' | sort -n | tail -n 1 | cut -d' ' -f2-)"
+    unscoped_name="${pkg_name#@}"
+    tarball="${PACK_DIR}/${unscoped_name/\//-}-${pkg_ver}.tgz"
+    if [ ! -f "${tarball}" ]; then
+      echo "ERROR: Expected tarball ${tarball} not found" >&2
+      exit 1
+    fi
+
     tar_entries="$(tar -tzf "${tarball}")"
     if printf '%s\n' "${tar_entries}" | grep -Eq '(^|/)(gha-creds-[^/]*\.json|\.npmrc|manifest\.json)$'; then
       echo "ERROR: Forbidden file detected in tarball ${tarball}" >&2
@@ -144,12 +151,16 @@ cmd_publish_ar() {
   npmrc_path="$(mktemp /tmp/exit-gate.npmrc.XXXXXX)"
   trap 'rm -f "${npmrc_path}"' EXIT
 
-  access_token="$(node -e '
-    fetch("http://metadata.google.internal/computeMetadata/v1/instance/service-accounts/default/token", {
-      headers: { "Metadata-Flavor": "Google" }
-    }).then(r => { if (!r.ok) throw new Error(r.status); return r.json(); })
-      .then(d => process.stdout.write(d.access_token));
-  ')"
+  if command -v gcloud >/dev/null 2>&1; then
+    access_token="$(gcloud auth print-access-token)"
+  else
+    access_token="$(node -e '
+      fetch("http://metadata.google.internal/computeMetadata/v1/instance/service-accounts/default/token", {
+        headers: { "Metadata-Flavor": "Google" }
+      }).then(r => { if (!r.ok) throw new Error(r.status); return r.json(); })
+        .then(d => process.stdout.write(d.access_token));
+    ')"
+  fi
   test -n "${access_token}"
 
   (
@@ -218,9 +229,17 @@ PY
 
 case "${1:-}" in
   pack) cmd_pack ;;
-  cleanup-ar) cmd_cleanup_ar ;;
-  publish-ar) cmd_publish_ar ;;
-  upload-manifest) cmd_upload_manifest ;;
+  cleanup-ar|publish-ar|upload-manifest)
+    if [ ! -f "${PACK_DIR}/packages.tsv" ]; then
+      echo "ERROR: ${PACK_DIR}/packages.tsv not found. Run 'pack' first." >&2
+      exit 1
+    fi
+    case "${1}" in
+      cleanup-ar) cmd_cleanup_ar ;;
+      publish-ar) cmd_publish_ar ;;
+      upload-manifest) cmd_upload_manifest ;;
+    esac
+    ;;
   *)
     echo "Usage: $0 {pack|cleanup-ar|publish-ar|upload-manifest}" >&2
     exit 1

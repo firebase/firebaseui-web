@@ -10,10 +10,9 @@ steps:
     id: "install-build-pack"
     entrypoint: "bash"
     args:
-      - "-euo"
-      - "pipefail"
       - "-c"
       - |
+        set -euo pipefail
         corepack enable
         pnpm install --frozen-lockfile
         pnpm run build:packages
