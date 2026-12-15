@@ -46,10 +46,10 @@ steps:
   entrypoint: 'bash'
   args: ['-c', 'mkdir -vp ~/.config && cp -v hub ~/.config/hub']
 
-# Build, test, pack firebaseui tarball before auth, and run release bookkeeping.
+# Build, test, and pack firebaseui tarball before GCP auth (no git push/release yet).
 - name: 'gcr.io/$PROJECT_ID/package-builder'
   dir: '${_REPOSITORY_NAME}'
-  args: ['bash', './buildtools/publish.sh', '${_VERSION}']
+  args: ['bash', './buildtools/publish.sh', 'stage', '${_VERSION}']
   env:
     - 'REPOSITORY_ORG=${_REPOSITORY_ORG}'
     - 'REPOSITORY_NAME=${_REPOSITORY_NAME}'
@@ -79,11 +79,18 @@ steps:
   env:
     - 'EXIT_GATE_STAGE_DIR=/workspace/.exit-gate-v6'
     - 'BUILD_ID=$BUILD_ID'
-    - 'SHORT_SHA=$SHORT_SHA'
+
+# Post-publish bookkeeping (README bump, CHANGELOG reset, v6 push, GitHub Release, tweet).
+- name: 'gcr.io/$PROJECT_ID/package-builder'
+  dir: '${_REPOSITORY_NAME}'
+  args: ['bash', './buildtools/publish.sh', 'finalize']
+  env:
+    - 'EXIT_GATE_STAGE_DIR=/workspace/.exit-gate-v6'
 
 timeout: 1800s
 
 options:
+  logging: CLOUD_LOGGING_ONLY
   volumes:
   - name: 'ssh'
     path: /root/.ssh

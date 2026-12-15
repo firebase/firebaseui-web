@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# OSS Exit Gate release helper for firebaseui (v6 branch).
-# Subcommands:
+# OSS Exit Gate release helper for firebaseui (v6 branch, Cloud Build only).
+# Subcommands (each intended to run in its own Cloud Build step):
 #   cleanup-ar      Delete only matching colliding version in firebaseui-web--npm Artifact Registry.
 #   publish-ar      Obtain keyless OAuth token and publish staged tarball to Artifact Registry.
 #   upload-manifest Build explicit publish_all=false manifest.json and upload to OSS Exit Gate GCS bucket.
@@ -18,7 +18,7 @@ STAGE_DIR="${EXIT_GATE_STAGE_DIR:-/workspace/.exit-gate-v6}"
 
 require_staged() {
   if [ ! -f "${STAGE_DIR}/version.txt" ]; then
-    echo "ERROR: ${STAGE_DIR}/version.txt not found. Run buildtools/publish.sh first." >&2
+    echo "ERROR: ${STAGE_DIR}/version.txt not found. Run buildtools/publish.sh stage first." >&2
     exit 1
   fi
   PKG_VER="$(cat "${STAGE_DIR}/version.txt")"
@@ -78,13 +78,16 @@ NPMRC
     --registry="${REGISTRY}" \
     --tag="latest" \
     --access=public
+
+  rm -f "${npmrc_path}"
+  trap - EXIT
 }
 
 cmd_upload_manifest() {
   require_staged
   local manifest_path manifest_name
   manifest_path="$(mktemp /tmp/exit-gate-v6-manifest.XXXXXX.json)"
-  trap 'rm -f "${manifest_path}"; rm -rf "${STAGE_DIR}"' EXIT
+  trap 'rm -f "${manifest_path}"' EXIT
 
   python3 - "${PKG_NAME}" "${PKG_VER}" "${manifest_path}" <<'PY'
 import json, sys
@@ -110,22 +113,20 @@ with open(out_path, "w") as f:
     f.write("\n")
 PY
 
-  manifest_name="manifest-v6-${BUILD_ID:-manual}-${SHORT_SHA:-unknown}.json"
+  manifest_name="manifest-v6-${PKG_VER}-${BUILD_ID:-manual-$(date -u +%Y%m%dT%H%M%SZ)}.json"
   gcloud storage cp --if-generation-match=0 "${manifest_path}" "${MANIFEST_BUCKET}/${manifest_name}"
   echo "Uploaded OSS Exit Gate release manifest to ${MANIFEST_BUCKET}/${manifest_name}."
+
+  rm -f "${manifest_path}" "${TARBALL}"
+  trap - EXIT
 }
 
 case "${1:-}" in
   cleanup-ar) cmd_cleanup_ar ;;
   publish-ar) cmd_publish_ar ;;
   upload-manifest) cmd_upload_manifest ;;
-  all)
-    cmd_cleanup_ar
-    cmd_publish_ar
-    cmd_upload_manifest
-    ;;
   *)
-    echo "Usage: $0 {cleanup-ar|publish-ar|upload-manifest|all}" >&2
+    echo "Usage: $0 {cleanup-ar|publish-ar|upload-manifest}" >&2
     exit 1
     ;;
 esac

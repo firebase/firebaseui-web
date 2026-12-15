@@ -8,176 +8,191 @@
 #      http://www.apache.org/licenses/LICENSE-2.0
 #
 # Unless required by applicable law or agreed to in writing, software
-# distributed under the License is distributed on an "AS-IS" BASIS,
+# distributed under the License is distributed on an "AS IS" BASIS,
 # WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-# Publishes a new version of the firebaseui NPM package via OSS Exit Gate.
-# The release notes are generated from CHANGELOG.md. When run outside Cloud
-# Build, authenticate with `gcloud auth login` so Artifact Registry and GCS
-# manifest uploads succeed. The twitter and hub credentials have to be set up.
+# Publishes a new v6 version of the firebaseui NPM package via OSS Exit Gate.
+# v6 publishing is Cloud Build only (see buildtools/publish/cloudbuild.yaml),
+# running under the firebaseui-builder@fir-oss.iam.gserviceaccount.com service
+# account. The release notes are generated from CHANGELOG.md, and the Twitter
+# and hub credentials are decrypted by Cloud Build.
 #
-# Usage:
-# $ buildtools/publish.sh <major|minor|patch>
+# Usage (invoked by buildtools/publish/cloudbuild.yaml):
+# $ EXIT_GATE_STAGE_DIR=/workspace/.exit-gate-v6 buildtools/publish.sh stage <major|minor|patch>
+# $ EXIT_GATE_STAGE_DIR=/workspace/.exit-gate-v6 buildtools/publish.sh finalize
 
 # CD to the root FirebaseUI directory, which should be the parent directory of
 # buildtools/.
 set -e
 
 printusage() {
-  echo "publish.sh <version>"
-  echo "REPOSITORY_ORG and REPOSITORY_NAME should be set in the environment."
-  echo "e.g. REPOSITORY_ORG=user, REPOSITORY_NAME=repo"
+  echo "Usage (Cloud Build only; EXIT_GATE_STAGE_DIR must be set):"
+  echo "  buildtools/publish.sh stage <patch|minor|major>"
+  echo "  buildtools/publish.sh finalize"
   echo ""
-  echo "Arguments:"
-  echo "  version: 'patch', 'minor', or 'major'."
+  echo "For 'stage', REPOSITORY_ORG and REPOSITORY_NAME must also be set."
+  echo "e.g. REPOSITORY_ORG=firebase, REPOSITORY_NAME=firebaseui-web"
 }
 
-VERSION=$1
-if [[ $VERSION == "" ]]; then
-  printusage
-  exit 1
-elif [[ ! ($VERSION == "patch" || \
-           $VERSION == "minor" || \
-           $VERSION == "major") ]]; then
-  printusage
-  exit 1
-fi
-
-if [[ $REPOSITORY_ORG == "" ]]; then
-  printusage
-  exit 1
-fi
-if [[ $REPOSITORY_NAME == "" ]]; then
-  printusage
+if [[ -z "${EXIT_GATE_STAGE_DIR:-}" ]]; then
+  echo "ERROR: EXIT_GATE_STAGE_DIR is not set. v6 releases are Cloud Build only; run via buildtools/publish/cloudbuild.yaml." >&2
+  printusage >&2
   exit 1
 fi
 
 WDIR=$(pwd)
+STAGE_DIR="${EXIT_GATE_STAGE_DIR}"
+COMMAND=$1
 
-echo "Checking for commands..."
-trap "echo 'Missing hub.'; exit 1" ERR
-which hub &> /dev/null
-trap - ERR
+check_cmd() {
+  local cmd="$1"
+  local label="${2:-$1}"
+  if ! command -v "${cmd}" >/dev/null 2>&1; then
+    echo "Missing ${label}." >&2
+    exit 1
+  fi
+}
 
-trap "echo 'Missing node.'; exit 1" ERR
-which node &> /dev/null
-trap - ERR
+cmd_stage() {
+  local version="$1"
+  if [[ -z "${version}" ]] || [[ ! ("${version}" == "patch" || \
+                                    "${version}" == "minor" || \
+                                    "${version}" == "major") ]]; then
+    printusage >&2
+    exit 1
+  fi
 
-trap "echo 'Missing jq.'; exit 1" ERR
-which jq &> /dev/null
-trap - ERR
+  if [[ -z "${REPOSITORY_ORG:-}" ]] || [[ -z "${REPOSITORY_NAME:-}" ]]; then
+    printusage >&2
+    exit 1
+  fi
 
-trap "echo 'Missing JRE.'; exit 1" ERR
-which java &> /dev/null
-trap - ERR
+  echo "Checking for stage commands..."
+  check_cmd node
+  check_cmd jq
+  check_cmd java "JRE"
+  check_cmd python "python"
+  check_cmd google-chrome "Chrome"
+  echo "Chrome version:"
+  google-chrome --version
+  echo "Checked for stage commands."
 
-trap "echo 'Missing python2.'; exit 1" ERR
-which python &> /dev/null
-trap - ERR
+  echo "Preparing staging directory ${STAGE_DIR}..."
+  rm -rf "${STAGE_DIR}"
+  mkdir -p "${STAGE_DIR}"
+  local repo_dir="${STAGE_DIR}/repo"
 
-trap "echo 'Missing Chrome.'; exit 1" ERR
-which google-chrome &> /dev/null
-trap - ERR
-echo "Chrome version:"
-google-chrome --version
-echo "Checked for commands."
+  echo "Cloning v6 branch..."
+  git clone --branch v6 "git@github.com:${REPOSITORY_ORG}/${REPOSITORY_NAME}.git" "${repo_dir}"
+  cd "${repo_dir}"
+  echo "Cloned v6 branch."
 
-echo "Checking for Twitter credentials..."
-trap "echo 'Missing Twitter credentials.'; exit 1" ERR
-test -f "${WDIR}/buildtools/twitter.json"
-trap - ERR
-echo "Checked for Twitter credentials..."
+  echo "Making sure there is a changelog..."
+  if [ ! -s CHANGELOG.md ]; then
+    echo "CHANGELOG.md is empty. Aborting."
+    exit 1
+  fi
+  echo "Made sure there is a changelog."
 
-if [ -z "${EXIT_GATE_STAGE_DIR:-}" ]; then
-  echo "Checking for gcloud CLI (local OSS Exit Gate publish)..."
-  trap "echo 'Missing gcloud CLI for local OSS Exit Gate publish.'; exit 1" ERR
-  which gcloud &> /dev/null
-  trap - ERR
-fi
+  echo "Running npm ci..."
+  npm ci
+  echo "Ran npm ci."
 
-echo "Moving to temporary directory..."
-TEMPDIR=$(mktemp -d)
-echo "[DEBUG] ${TEMPDIR}"
-cd "${TEMPDIR}"
-echo "Moved to temporary directory."
+  local current_version new_version release_notes_file tarball tar_entries
+  current_version=$(jq -r ".version" package.json)
+  echo "Making a ${version} version..."
+  npm version "${version}"
+  new_version=$(jq -r ".version" package.json)
+  echo "Made a ${version} version (${current_version} -> ${new_version})."
 
-echo "Cloning repository..."
-git clone "git@github.com:${REPOSITORY_ORG}/${REPOSITORY_NAME}.git"
-cd "${REPOSITORY_NAME}"
-echo "Cloned repository."
+  echo "Making the release notes..."
+  release_notes_file="${STAGE_DIR}/release-notes.txt"
+  {
+    echo "v${new_version}"
+    echo ""
+    cat CHANGELOG.md
+  } > "${release_notes_file}"
+  echo "Made the release notes."
 
-echo "Making sure there is a changelog..."
-if [ ! -s CHANGELOG.md ]; then
-  echo "CHANGELOG.md is empty. Aborting."
-  exit 1
-fi
-echo "Made sure there is a changelog."
+  echo "Building, testing, and packing firebaseui@${new_version} BEFORE GCP auth..."
+  npm run prepublish
+  npm pack
+  tarball="${STAGE_DIR}/firebaseui-${new_version}.tgz"
+  mv "firebaseui-${new_version}.tgz" "${tarball}"
+  tar_entries="$(tar -tzf "${tarball}")"
+  if printf '%s\n' "${tar_entries}" | grep -Eq '(^|/)(gha-creds-[^/]*\.json|\.npmrc|manifest\.json)$'; then
+    echo "ERROR: Forbidden credential file detected inside ${tarball}" >&2
+    exit 1
+  fi
 
-echo "Running npm ci..."
-npm ci
-echo "Ran npm ci."
+  printf '%s\n' "${current_version}" > "${STAGE_DIR}/current-version.txt"
+  printf '%s\n' "${new_version}" > "${STAGE_DIR}/version.txt"
+  echo "Staged ${tarball} for Cloud Build OSS Exit Gate publish steps."
+}
 
-CURRENT_VERSION=$(jq -r ".version" package.json)
-echo "Making a $VERSION version..."
-npm version $VERSION
-NEW_VERSION=$(jq -r ".version" package.json)
-echo "Made a $VERSION version."
+cmd_finalize() {
+  trap 'rm -rf "${STAGE_DIR}"' EXIT
 
-echo "Making the release notes..."
-RELEASE_NOTES_FILE=$(mktemp)
-echo "[DEBUG] ${RELEASE_NOTES_FILE}"
-echo "v${NEW_VERSION}" >> "${RELEASE_NOTES_FILE}"
-echo "" >> "${RELEASE_NOTES_FILE}"
-cat CHANGELOG.md >> "${RELEASE_NOTES_FILE}"
-echo "Made the release notes."
+  echo "Checking for finalize commands and credentials..."
+  check_cmd hub
+  check_cmd node
+  if [ ! -f "${WDIR}/buildtools/twitter.json" ]; then
+    echo "Missing Twitter credentials." >&2
+    exit 1
+  fi
 
-echo "Building, testing, and packing firebaseui@${NEW_VERSION} BEFORE GCP auth..."
-npm run prepublish
-STAGE_DIR="${EXIT_GATE_STAGE_DIR:-$(mktemp -d)}"
-rm -rf "${STAGE_DIR}"
-mkdir -p "${STAGE_DIR}"
-npm pack
-TARBALL="${STAGE_DIR}/firebaseui-${NEW_VERSION}.tgz"
-mv "firebaseui-${NEW_VERSION}.tgz" "${TARBALL}"
-tar_entries="$(tar -tzf "${TARBALL}")"
-if printf '%s\n' "${tar_entries}" | grep -Eq '(^|/)(gha-creds-[^/]*\.json|\.npmrc|manifest\.json)$'; then
-  echo "ERROR: Forbidden credential file detected inside ${TARBALL}" >&2
-  exit 1
-fi
-printf '%s\n' "${NEW_VERSION}" > "${STAGE_DIR}/version.txt"
+  local repo_dir="${STAGE_DIR}/repo"
+  local release_notes_file="${STAGE_DIR}/release-notes.txt"
+  if [ ! -d "${repo_dir}" ] || [ ! -f "${STAGE_DIR}/current-version.txt" ] || \
+     [ ! -f "${STAGE_DIR}/version.txt" ] || [ ! -f "${release_notes_file}" ]; then
+    echo "ERROR: Missing staged release state in ${STAGE_DIR}. Run 'stage' first." >&2
+    exit 1
+  fi
 
-if [ -n "${EXIT_GATE_STAGE_DIR:-}" ]; then
-  echo "Staged ${TARBALL} for Cloud Build OSS Exit Gate publish steps."
-else
-  echo "Publishing firebaseui@${NEW_VERSION} via OSS Exit Gate..."
-  EXIT_GATE_STAGE_DIR="${STAGE_DIR}" bash "${WDIR}/buildtools/exit-gate-publish.sh" all
-  echo "Triggered OSS Exit Gate release for firebaseui@${NEW_VERSION}."
-fi
+  local current_version new_version
+  current_version="$(cat "${STAGE_DIR}/current-version.txt")"
+  new_version="$(cat "${STAGE_DIR}/version.txt")"
 
-echo "Bumping version numbers in README..."
-sed -i "s/firebasejs\/ui\/${CURRENT_VERSION}/firebasejs\/ui\/${NEW_VERSION}/g" README.md
-git add README.md
-echo "Bumped version numbers in README."
+  cd "${repo_dir}"
 
-echo "Cleaning up release notes..."
-rm CHANGELOG.md
-touch CHANGELOG.md
-git add CHANGELOG.md
-git commit -m "[firebase-release] Removed change log and reset repo after ${NEW_VERSION} release"
-echo "Cleaned up release notes."
+  echo "Bumping version numbers in README..."
+  sed -i "s/firebasejs\/ui\/${current_version}/firebasejs\/ui\/${new_version}/g" README.md
+  git add README.md
+  echo "Bumped version numbers in README."
 
-echo "Pushing to GitHub..."
-git push origin master --tags
-echo "Pushed to GitHub."
+  echo "Cleaning up release notes..."
+  rm CHANGELOG.md
+  touch CHANGELOG.md
+  git add CHANGELOG.md
+  git commit -m "[firebase-release] Removed change log and reset repo after ${new_version} release"
+  echo "Cleaned up release notes."
 
-echo "Publishing release notes..."
-hub release create --file "${RELEASE_NOTES_FILE}" "v${NEW_VERSION}"
-echo "Published release notes."
+  echo "Pushing to GitHub (v6)..."
+  git push origin v6 --tags
+  echo "Pushed to GitHub (v6)."
 
-echo "Making the tweet..."
-npm install --no-save twitter@1.7.1
-cp -v "${WDIR}/buildtools/twitter.json" "${TEMPDIR}/${REPOSITORY_NAME}/buildtools/"
-node ./buildtools/tweet.js ${NEW_VERSION}
-echo "Made the tweet."
+  echo "Publishing release notes..."
+  hub release create --file "${release_notes_file}" "v${new_version}"
+  echo "Published release notes."
+
+  echo "Making the tweet..."
+  npm install --no-save twitter@1.7.1
+  cp -v "${WDIR}/buildtools/twitter.json" "${repo_dir}/buildtools/"
+  node ./buildtools/tweet.js "${new_version}"
+  echo "Made the tweet."
+}
+
+case "${COMMAND}" in
+  stage)
+    cmd_stage "${2:-}"
+    ;;
+  finalize)
+    cmd_finalize
+    ;;
+  *)
+    printusage >&2
+    exit 1
+    ;;
+esac
