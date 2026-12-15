@@ -182,7 +182,7 @@ cmd_cleanup_ar() {
 cmd_publish_ar() {
   local npmrc_path access_token npm_tag
   npmrc_path="$(mktemp /tmp/exit-gate.npmrc.XXXXXX)"
-  trap 'rm -f "${npmrc_path}"' EXIT
+  trap 'rm -f "${npmrc_path:-}"' EXIT
 
   if command -v gcloud >/dev/null 2>&1; then
     access_token="$(gcloud auth print-access-token)"
@@ -213,6 +213,9 @@ NPMRC
       --tag="${npm_tag}" \
       --access=public
   done < "${PACK_DIR}/packages.tsv"
+
+  rm -f "${npmrc_path}"
+  trap - EXIT
 }
 
 cmd_upload_manifest() {
