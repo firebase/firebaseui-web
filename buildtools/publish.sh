@@ -13,10 +13,10 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-# Publishes a new version of the firebaseui NPM package. The release notes is
-# generated from CHANGELOG.md. You need to login to npm using
-# `npm login --registry https://wombat-dressing-room.appspot.com` before running
-# this script. The twitter and hub credentials have to be set up.
+# Publishes a new version of the firebaseui NPM package via OSS Exit Gate.
+# The release notes are generated from CHANGELOG.md. When run outside Cloud
+# Build, authenticate with `gcloud auth login` so Artifact Registry and GCS
+# manifest uploads succeed. The twitter and hub credentials have to be set up.
 #
 # Usage:
 # $ buildtools/publish.sh <major|minor|patch>
@@ -90,11 +90,12 @@ test -f "${WDIR}/buildtools/twitter.json"
 trap - ERR
 echo "Checked for Twitter credentials..."
 
-echo "Checking for logged-in npm user..."
-trap "echo 'Please login to npm using \`npm login --registry https://wombat-dressing-room.appspot.com\`'; exit 1" ERR
-npm whoami --registry https://wombat-dressing-room.appspot.com
-trap - ERR
-echo "Checked for logged-in npm user."
+if [ -z "${EXIT_GATE_STAGE_DIR:-}" ]; then
+  echo "Checking for gcloud CLI (local OSS Exit Gate publish)..."
+  trap "echo 'Missing gcloud CLI for local OSS Exit Gate publish.'; exit 1" ERR
+  which gcloud &> /dev/null
+  trap - ERR
+fi
 
 echo "Moving to temporary directory..."
 TEMPDIR=$(mktemp -d)
@@ -132,9 +133,28 @@ echo "" >> "${RELEASE_NOTES_FILE}"
 cat CHANGELOG.md >> "${RELEASE_NOTES_FILE}"
 echo "Made the release notes."
 
-echo "Publishing to npm..."
-npm publish
-echo "Published to npm."
+echo "Building, testing, and packing firebaseui@${NEW_VERSION} BEFORE GCP auth..."
+npm run prepublish
+STAGE_DIR="${EXIT_GATE_STAGE_DIR:-$(mktemp -d)}"
+rm -rf "${STAGE_DIR}"
+mkdir -p "${STAGE_DIR}"
+npm pack
+TARBALL="${STAGE_DIR}/firebaseui-${NEW_VERSION}.tgz"
+mv "firebaseui-${NEW_VERSION}.tgz" "${TARBALL}"
+tar_entries="$(tar -tzf "${TARBALL}")"
+if printf '%s\n' "${tar_entries}" | grep -Eq '(^|/)(gha-creds-[^/]*\.json|\.npmrc|manifest\.json)$'; then
+  echo "ERROR: Forbidden credential file detected inside ${TARBALL}" >&2
+  exit 1
+fi
+printf '%s\n' "${NEW_VERSION}" > "${STAGE_DIR}/version.txt"
+
+if [ -n "${EXIT_GATE_STAGE_DIR:-}" ]; then
+  echo "Staged ${TARBALL} for Cloud Build OSS Exit Gate publish steps."
+else
+  echo "Publishing firebaseui@${NEW_VERSION} via OSS Exit Gate..."
+  EXIT_GATE_STAGE_DIR="${STAGE_DIR}" bash "${WDIR}/buildtools/exit-gate-publish.sh" all
+  echo "Triggered OSS Exit Gate release for firebaseui@${NEW_VERSION}."
+fi
 
 echo "Bumping version numbers in README..."
 sed -i "s/firebasejs\/ui\/${CURRENT_VERSION}/firebasejs\/ui\/${NEW_VERSION}/g" README.md

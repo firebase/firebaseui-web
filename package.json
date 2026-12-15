@@ -34,7 +34,7 @@
     "url": "https://github.com/firebase/firebaseui-web.git"
   },
   "publishConfig": {
-    "registry": "https://wombat-dressing-room.appspot.com"
+    "access": "public"
   },
   "license": "Apache-2.0",
   "devDependencies": {
