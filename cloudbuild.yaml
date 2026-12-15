@@ -1,39 +1,49 @@
-availableSecrets:
-  secretManager:
-    - versionName: projects/895878195922/secrets/FirebaseUI_NPM_Publish_Token/versions/latest
-      env: "NPM_TOKEN"
+# Cloud Build release configuration for firebase/firebaseui-web (OSS Exit Gate)
+# Uses keyless Cloud Build service account (firebaseui-builder@fir-oss.iam.gserviceaccount.com)
+# instead of static NPM_TOKEN / Wombat credentials.
 
 options:
   logging: CLOUD_LOGGING_ONLY
 
 steps:
   - name: "node:24"
+    id: "install-build-pack"
     entrypoint: "bash"
     args:
+      - "-euo"
+      - "pipefail"
       - "-c"
       - |
         corepack enable
         pnpm install --frozen-lockfile
-    id: "install"
-
-  # 3. Publish to NPM
-  # This step authenticates using the secret token and handles both
-  # single-package and monorepo (workspaces) structures.
-  - name: "node:24"
-    entrypoint: "bash"
-    args:
-      - "-c"
-      - |
-        corepack enable
-
-        # Configure npm authentication
-        echo "//registry.npmjs.org/:_authToken=$$NPM_TOKEN" > .npmrc
-
-        pnpm run publish:npm:all
-    # Pass through default substitutions from https://docs.cloud.google.com/build/docs/configuring-builds/substitute-variable-values#using_default_substitutions
+        pnpm run build:packages
+        pnpm --filter=@firebase-oss/ui-shadcn run build
+        bash scripts/exit-gate-release.sh pack
     env:
       - "TAG_NAME=$TAG_NAME"
       - "SHORT_SHA=$SHORT_SHA"
       - "COMMIT_SHA=$COMMIT_SHA"
-    secretEnv: ["NPM_TOKEN"]
-    id: "build and publish"
+
+  - name: "gcr.io/google.com/cloudsdktool/cloud-sdk:slim"
+    id: "cleanup-ar-versions"
+    entrypoint: "bash"
+    args:
+      - "scripts/exit-gate-release.sh"
+      - "cleanup-ar"
+
+  - name: "node:24"
+    id: "publish-to-ar"
+    entrypoint: "bash"
+    args:
+      - "scripts/exit-gate-release.sh"
+      - "publish-ar"
+
+  - name: "gcr.io/google.com/cloudsdktool/cloud-sdk:slim"
+    id: "upload-exit-gate-manifest"
+    entrypoint: "bash"
+    args:
+      - "scripts/exit-gate-release.sh"
+      - "upload-manifest"
+    env:
+      - "BUILD_ID=$BUILD_ID"
+      - "SHORT_SHA=$SHORT_SHA"
