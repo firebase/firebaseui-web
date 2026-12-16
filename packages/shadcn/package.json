@@ -33,7 +33,7 @@
     "firebase": "catalog:",
     "react": "catalog:",
     "react-dom": "catalog:",
-    "shadcn": "^4.13.0",
+    "shadcn": "^4.24.1",
     "tailwindcss": "catalog:",
     "tsup": "catalog:",
     "tsx": "^4.23.0",
