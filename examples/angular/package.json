@@ -60,7 +60,7 @@
     "@eslint/js": "^10.0.1",
     "@tanstack/angular-form": "^1.33.6",
     "@types/express": "^5.0.6",
-    "@types/node": "^26.6.11",
+    "@types/node": "^26.6.12",
     "@typescript-eslint/eslint-plugin": "^8.62.1",
     "@typescript-eslint/parser": "^8.62.1",
     "eslint": "^10.6.0",
@@ -74,7 +74,7 @@
     "@testing-library/jest-dom": "^6.9.1",
     "nanostores": "catalog:",
     "ng-packagr": "catalog:",
-    "prettier": "^3.10.1",
+    "prettier": "^3.10.3",
     "rimraf": "catalog:",
     "typescript": "catalog:"
   }
