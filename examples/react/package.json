@@ -30,7 +30,7 @@
     "eslint-plugin-react-hooks": "^7.1.1",
     "eslint-plugin-react-refresh": "^0.5.3",
     "globals": "^17.7.0",
-    "prettier": "^3.10.1",
+    "prettier": "^3.10.3",
     "vite": "catalog:",
     "tailwindcss": "catalog:"
   }
